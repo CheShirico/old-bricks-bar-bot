@@ -95,6 +95,21 @@ export function guestBudget(guestText) {
   return nums.length ? Math.max(...nums) : null;
 }
 
+// ---- Когда включать рассуждение (REASONING=auto) ----
+// Рассуждение нужно там, где модель сверяет условия или считает: бронь, посадка компании, счёт, бюджет.
+// Обычные вопросы (цена одной позиции, адрес, график) идут без него: так быстрее и дешевле.
+
+const BOOKING_TOPIC_RE = /посадите|рассадите|свободн[а-яё]*\s+мест|(?<![а-яё])есть\s+ли\s+мест|\d+\s*(?:человек|гост)/i;
+const CALC_RE = /посчита|подсчита|рассчита|итого|счёт|счет(?![а-яё])|сумм[аыуе]|сколько\s+(?:выйдет|будет|получится)|с\s+обслуживанием|на\s+всех|на\s+компанию/i;
+// «2 бургера, 3 пива»: число и слово после него, но не часы, гости, объём и даты
+const QUANTITY_RE = /(?<![\d.,:])\d{1,2}\s+(?!человек|гост|мл|л(?![а-яё])|час|минут|дн|январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр)[а-яёa-z]{3,}/gi;
+
+export function needsReasoning(guestText) {
+  const text = String(guestText ?? '');
+  if (BOOKING_INTENT_RE.test(text) || BOOKING_TOPIC_RE.test(text) || CALC_RE.test(text) || guestBudget(text) !== null) return true;
+  return (stripNoise(text).match(QUANTITY_RE) ?? []).length >= 2;
+}
+
 const SENTENCE_END_RE = /[.!?…]+(?=\s|$)/g;
 const WEEKDAY_STEMS = ['понедельник', 'вторник', 'сред', 'четверг', 'пятниц', 'суббот', 'воскресен'];
 

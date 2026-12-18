@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { almatyNow, workStatus } from './schedule.js';
 import { BOOKING_INTENT_RE, adminMessage } from './booking.js';
 import { CSV_HEADER, csvRow, intakeTurn, startIntake } from './bookingIntake.js';
-import { respondWithGuard } from './guard.js';
+import { needsReasoning, respondWithGuard } from './guard.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
@@ -21,11 +21,14 @@ const {
   // Адрес веб-приложения Google Apps Script и общий секрет — для записи заявок в Google Таблицу
   SHEET_WEBHOOK_URL = '',
   SHEET_SECRET = '',
-  // «Рассуждение перед ответом» (<размышление> в промпте): on — включено, всё остальное — выключено
+  // «Рассуждение перед ответом» (<размышление> в промпте): on — для всех ответов, auto — только для брони и расчётов,
+  // всё остальное — выключено
   REASONING = 'off',
 } = process.env;
 
-const REASONING_ON = REASONING.trim().toLowerCase() === 'on';
+const REASONING_MODE = REASONING.trim().toLowerCase();
+const REASONING_ON = REASONING_MODE === 'on';
+const REASONING_AUTO = REASONING_MODE === 'auto';
 
 const PHONE = '+7 705 168 79 69';
 const ADMINS = ADMIN_CHAT_IDS.split(',').map((s) => s.trim()).filter(Boolean);
@@ -337,7 +340,9 @@ async function handleMessage(msg) {
   tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
 
   try {
-    const system = buildSystemPrompt();
+    // on: рассуждение для каждого ответа; auto: только если вопрос про бронь, посадку компании, счёт или бюджет
+    const reasoning = REASONING_ON || (REASONING_AUTO && needsReasoning(text));
+    const system = buildSystemPrompt(reasoning);
     // Страж (guard.js): ответ модели проверяется кодом по правилам промпта; при нарушении один повтор, потом безопасная заготовка.
     // Гостю уходит только <ответ>; <размышление> пишем в консоль и не кладём ни в историю, ни в сообщение.
     const { answer, thinking, tagged, attempts, violations, replaced } = await respondWithGuard({
@@ -348,10 +353,10 @@ async function handleMessage(msg) {
       knowledge: readFileSync(KNOWLEDGE_FILE, 'utf8'),
       leaks: (a) => leaksInstructions(a, system),
       phone: PHONE,
-      reasoning: REASONING_ON,
+      reasoning,
     });
     if (thinking) console.log(`Размышление (чат ${chatId}): ${thinking.replace(/\s+/g, ' ')}`);
-    if (REASONING_ON && !tagged) console.warn(`Модель не использовала теги <размышление>/<ответ> (чат ${chatId})`);
+    if (reasoning && !tagged) console.warn(`Модель не использовала теги <размышление>/<ответ> (чат ${chatId})`);
     if (violations.length) {
       const list = violations.map((x) => `${x.code}(${x.severity})`).join(', ');
       console.warn(`Проверка ответа (чат ${chatId}): запросов ${attempts}, ${replaced ? 'ответ заменён заготовкой' : 'отправлен как есть'}, остались нарушения: ${list}`);
@@ -393,7 +398,7 @@ async function main() {
   console.log(
     `Заявки на бронь: разбор через JSON; Telegram-админов: ${ADMINS.length}; Google Таблица: ${SHEET_WEBHOOK_URL ? 'да' : 'нет'}; bookings.csv: да`,
   );
-  console.log(`Рассуждение перед ответом: ${REASONING_ON ? 'включено' : 'выключено'} (REASONING в .env)`);
+  console.log(`Рассуждение перед ответом: ${REASONING_ON ? 'включено' : REASONING_AUTO ? 'выборочно (бронь и расчёты)' : 'выключено'} (REASONING в .env)`);
   await tg('deleteWebhook'); // иначе getUpdates не работает, если когда-то был вебхук
   await tg('setMyCommands', {
     commands: [

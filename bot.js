@@ -15,7 +15,7 @@ const {
   OPENROUTER_API_KEY,
   OPENROUTER_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free',
   // Запасные модели через запятую: пробуются, если основная вернула 429/5xx
-  OPENROUTER_FALLBACK_MODELS = 'google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free',
+  OPENROUTER_FALLBACK_MODELS = 'nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free',
   // Куда слать заявки на бронь: chat ID администратора или группы (через запятую, если несколько)
   ADMIN_CHAT_IDS = '',
   // Адрес веб-приложения Google Apps Script и общий секрет — для записи заявок в Google Таблицу
